@@ -4,8 +4,10 @@ interface Entry {
         id: string;
         name?: string;
     };
+    /** Cordis 4 exposes the resolved live config as `effectiveConfig`; `config` is the older name. */
     fiber?: {
         config?: unknown;
+        effectiveConfig?: unknown;
     };
 }
 export interface ConfigurationEditor {

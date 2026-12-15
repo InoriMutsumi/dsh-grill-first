@@ -77,7 +77,8 @@ describe('decideGate：ask 档位（0.1.4 新增，用宿主原生确认卡片�
     expect(decision.action).toBe('ask')
     expect(decision.reason).toBe(GATE_DENY_REASON)
     // 卡片的展示文案走宿主的 displayReason，措辞要能给用户二选一
-    expect(GATE_ASK_REASON).toContain('需求还没确认')
+    expect(GATE_ASK_REASON.zh).toContain('需求还没确认')
+    expect(GATE_ASK_REASON.en).toContain('not been confirmed')
   })
 
   it('ask + 已确认 → 放行', () => {

@@ -19,8 +19,12 @@ export declare const MUTATING_TOOLS: readonly string[];
 export declare const READ_ONLY_TOOLS: readonly string[];
 /** 拦截时给模型看的拒绝文案（工作表 3.6 原文）。 */
 export declare const GATE_DENY_REASON = "\u9700\u6C42\u5C1A\u672A\u786E\u8BA4\uFF1A\u8BF7\u5148\u8C03\u7528 grill_confirm \u5B8C\u6210\u9700\u6C42\u786E\u8BA4\uFF0C\u6216\u8BA9\u7528\u6237\u8BF4'\u76F4\u63A5\u505A'\u8DF3\u8FC7\u3002";
-/** ask 档弹给用户看的说明（宿主用 displayReason 渲染卡片正文）。 */
-export declare const GATE_ASK_REASON = "\u8FD9\u6B21\u4EFB\u52A1\u7684\u9700\u6C42\u8FD8\u6CA1\u786E\u8BA4\uFF0C\u8981\u7167\u73B0\u5728\u7684\u7406\u89E3\u76F4\u63A5\u52A8\u624B\u5417\uFF1F";
+/** ask 档弹给用户看的说明（宿主用 displayReason 渲染卡片正文，按界面语言取值）。 */
+export declare const GATE_ASK_REASON: {
+    readonly en: "This task's requirements have not been confirmed yet. Proceed based on the current understanding?";
+    readonly zh: "这次任务的需求还没确认，要照现在的理解直接动手吗？";
+    readonly 'zh-CN': "这次任务的需求还没确认，要照现在的理解直接动手吗？";
+};
 /**
  * 判断某个工具名是否属于"会真正改动工作区/交付物"的变更类工具。
  * @param name 工具名。

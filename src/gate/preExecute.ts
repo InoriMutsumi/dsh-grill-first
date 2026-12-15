@@ -8,7 +8,7 @@
  *    若一并拦截会把正常的委派工作流卡死；
  * 3. warn 模式只记录不拦截（pre-execute 没有"放行 + 附带提示"这种返回形态）。
  */
-import type { GrillAgent, GrillContext, PreToolDecision, ToolRunContext } from '../types.js'
+import type { AgentsService, GrillAgent, GrillContext, PreToolDecision, ToolRunContext } from '../types.js'
 
 /** 门禁档位：ask 档在拦截前先弹一张"要不要继续"的卡片，交给人决定（0.1.4 新增）。 */
 export type GateMode = 'off' | 'warn' | 'strict' | 'ask'
@@ -80,8 +80,12 @@ export const READ_ONLY_TOOLS: readonly string[] = [
 export const GATE_DENY_REASON =
   "需求尚未确认：请先调用 grill_confirm 完成需求确认，或让用户说'直接做'跳过。"
 
-/** ask 档弹给用户看的说明（宿主用 displayReason 渲染卡片正文）。 */
-export const GATE_ASK_REASON = '这次任务的需求还没确认，要照现在的理解直接动手吗？'
+/** ask 档弹给用户看的说明（宿主用 displayReason 渲染卡片正文，按界面语言取值）。 */
+export const GATE_ASK_REASON = {
+  en: 'This task\'s requirements have not been confirmed yet. Proceed based on the current understanding?',
+  zh: '这次任务的需求还没确认，要照现在的理解直接动手吗？',
+  'zh-CN': '这次任务的需求还没确认，要照现在的理解直接动手吗？',
+} as const
 
 const READ_ONLY_SET = new Set(READ_ONLY_TOOLS.map((n) => n.toLowerCase()))
 const MUTATING_SET = new Set(MUTATING_TOOLS.map((n) => n.toLowerCase()))
@@ -182,10 +186,22 @@ export class GateRegistry {
  */
 export function isRootAgent(ctx: GrillContext, agentId: string): boolean {
   if (!agentId) return false
-  const agents = ctx.get('agents') as { roots?: () => GrillAgent[] } | undefined
-  if (!agents || typeof agents.roots !== 'function') return false
+  const agents = ctx.get('agents') as AgentsService | undefined
+  if (!agents) return false
   try {
-    return agents.roots().some((agent) => agent?.id === agentId)
+    let current: GrillAgent | undefined
+    if (typeof agents.get === 'function') {
+      current = agents.get(agentId)
+    } else if (typeof agents.list === 'function') {
+      current = agents.list().find((agent) => agent?.id === agentId)
+    } else if (typeof agents.roots === 'function') {
+      current = agents.roots().find((agent) => agent?.id === agentId)
+    }
+    if (!current || current.id !== agentId) return false
+    // Current DSH removed agents.roots(); root-facing agents are live instances whose
+    // Session was not delegated as a subagent. Historical forks may still carry
+    // parentSession, so only the documented origin filter is used here.
+    return current.session?.header?.origin !== 'subagent'
   } catch {
     return false
   }

@@ -3,7 +3,7 @@
  * 走完「插件加载 → 门禁拦截 → 追问 → 确认 → 放行 → 记忆落盘」的完整链路。
  *
  * 假宿主按阶段 1 实测的宿主契约实现：
- * - tools.register / agents.roots / sandboxPolicy.resolve / userQuestions.ask
+ * - tools.register / agents.get + agents.list / sandboxPolicy.resolve / userQuestions.ask
  * - 事件 tools/pre-execute（waterfall）与 agent/inbox/inserted
  * - ctx.get / ctx.on / ctx.effect / ctx.inject / ctx.logger
  */
@@ -41,7 +41,7 @@ function createHost(options: { roots?: string[]; config?: Record<string, unknown
   const listeners = new Map<string, Handler[]>()
   const warnings: string[] = []
   const cleanups: (() => void)[] = []
-  const roots = (options.roots ?? ['root-1']).map((id) => ({ id }))
+  const roots = (options.roots ?? ['root-1']).map((id) => ({ id, session: { header: { origin: id.startsWith('sub-') ? 'subagent' : undefined } } }))
   const questions = options.ask ? { ask: options.ask } : undefined
 
   const services: Record<string, unknown> = {
@@ -51,7 +51,10 @@ function createHost(options: { roots?: string[]; config?: Record<string, unknown
         return () => definitions.delete(definition.name)
       },
     },
-    agents: { roots: () => roots, list: () => roots },
+    agents: {
+      get: (id: string) => roots.find((agent) => agent.id === id),
+      list: () => roots,
+    },
     sandboxPolicy: { resolve: () => ({ workspaceRoot: workspace }) },
     get userQuestions() {
       return questions
@@ -102,7 +105,7 @@ function createHost(options: { roots?: string[]; config?: Record<string, unknown
     async preExecute(toolName: string, agentId = 'root-1') {
       const handlers = listeners.get('tools/pre-execute') ?? []
       const exec = { callId: 'call-x', name: toolName, arguments: {}, agent: { id: agentId } }
-      type Decision = { kind: string; reason?: string; displayReason?: string }
+      type Decision = { kind: string; reason?: string; displayReason?: { en: string; zh?: string; [locale: string]: string | undefined } }
       const run = async (index: number): Promise<Decision> => {
         if (index >= handlers.length) return { kind: 'allow' }
         return (await handlers[index](exec as never, (() => run(index + 1)) as never)) as Decision
@@ -293,9 +296,11 @@ describe('S3 跳过关键词', () => {
 
 describe('S4 strict 门禁只拦 root agent', () => {
   it('子 agent 的写操作不被拦', async () => {
-    const host = createHost({ config: { gateMode: 'strict' }, roots: ['root-1'] })
+    const host = createHost({ config: { gateMode: 'strict' }, roots: ['root-1', 'sub-1'] })
     host.inbox('root-1')
     expect((await host.preExecute('write', 'root-1')).kind).toBe('deny')
+    // 当前 DSH 通过存活实例的 session.header.origin === 'subagent' 识别委派实例。
+    expect((await host.preExecute('write', 'sub-1')).kind).toBe('allow')
     expect((await host.preExecute('write', 'sub-agent-9')).kind).toBe('allow')
   })
 
@@ -414,7 +419,8 @@ describe('0.1.4 新增：ask 档位（宿主原生确认卡片，不再直接拒
 
     const decision = await host.preExecute('write')
     expect(decision.kind).toBe('ask')
-    expect(String(decision.displayReason)).toContain('需求还没确认')
+    expect(decision.displayReason?.en).toContain('not been confirmed')
+    expect(decision.displayReason?.zh).toContain('需求还没确认')
     // 只读工具照旧放行
     expect((await host.preExecute('read')).kind).toBe('allow')
     // 请求审批不代表审批已经通过，后续调用仍需审批。

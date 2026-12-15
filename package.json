@@ -1,6 +1,6 @@
 {
   "name": "dsh-grill-first",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "DSH 插件：开工前刨根问底——把模糊需求问成明确需求，用户确认后才放行主任务",
   "icon": "./icon.png",
   "author": "InoriMutsumi",
@@ -35,7 +35,8 @@
     "CHANGELOG.md"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20",
+    "dsh": "^0.3.0-rc.2"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -59,14 +60,17 @@
   "dsh": {
     "client": {
       "platform": "web",
-      "inject": ["@deepseek-ai/dsh-client-connection", "@deepseek-ai/dsh-client-ui-settings"]
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
     }
   },
   "devDependencies": {
-    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/schemastery": "~3.20.0",
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2",
     "vitest": "4.1.12"

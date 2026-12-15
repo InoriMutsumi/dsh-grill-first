@@ -56,6 +56,6 @@ export interface SettingsBridgeOptions {
 }
 export declare function validateSettingsPatch(value: unknown): Record<string, unknown>;
 export declare function validateMutation(value: unknown): PreferenceMutation;
-export declare function createSettingsHandler(connection: Connection, settings: Settings, workspaces: WorkspaceRegistry, options: SettingsBridgeOptions): (endpoint: string, payload: unknown, signal: AbortSignal, peer: BrowserPeer) => Promise<RpcResult>;
+export declare function createSettingsHandler(_connection: Connection, settings: Settings, workspaces: WorkspaceRegistry, options: SettingsBridgeOptions): (endpoint: string, payload: unknown, signal: AbortSignal, peer: BrowserPeer) => Promise<RpcResult>;
 /** Call inside the owning plugin entry. Cordis effects dispose the channel on reload. */
 export declare function installSettingsBridge(ctx: GrillContext, options: SettingsBridgeOptions): void;

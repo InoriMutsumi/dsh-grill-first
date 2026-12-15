@@ -58,8 +58,12 @@ export const READ_ONLY_TOOLS = [
 ];
 /** 拦截时给模型看的拒绝文案（工作表 3.6 原文）。 */
 export const GATE_DENY_REASON = "需求尚未确认：请先调用 grill_confirm 完成需求确认，或让用户说'直接做'跳过。";
-/** ask 档弹给用户看的说明（宿主用 displayReason 渲染卡片正文）。 */
-export const GATE_ASK_REASON = '这次任务的需求还没确认，要照现在的理解直接动手吗？';
+/** ask 档弹给用户看的说明（宿主用 displayReason 渲染卡片正文，按界面语言取值）。 */
+export const GATE_ASK_REASON = {
+    en: 'This task\'s requirements have not been confirmed yet. Proceed based on the current understanding?',
+    zh: '这次任务的需求还没确认，要照现在的理解直接动手吗？',
+    'zh-CN': '这次任务的需求还没确认，要照现在的理解直接动手吗？',
+};
 const READ_ONLY_SET = new Set(READ_ONLY_TOOLS.map((n) => n.toLowerCase()));
 const MUTATING_SET = new Set(MUTATING_TOOLS.map((n) => n.toLowerCase()));
 /** univer_* 里只有这几个是只读的，其余按写类处理。 */
@@ -161,10 +165,25 @@ export function isRootAgent(ctx, agentId) {
     if (!agentId)
         return false;
     const agents = ctx.get('agents');
-    if (!agents || typeof agents.roots !== 'function')
+    if (!agents)
         return false;
     try {
-        return agents.roots().some((agent) => agent?.id === agentId);
+        let current;
+        if (typeof agents.get === 'function') {
+            current = agents.get(agentId);
+        }
+        else if (typeof agents.list === 'function') {
+            current = agents.list().find((agent) => agent?.id === agentId);
+        }
+        else if (typeof agents.roots === 'function') {
+            current = agents.roots().find((agent) => agent?.id === agentId);
+        }
+        if (!current || current.id !== agentId)
+            return false;
+        // Current DSH removed agents.roots(); root-facing agents are live instances whose
+        // Session was not delegated as a subagent. Historical forks may still carry
+        // parentSession, so only the documented origin filter is used here.
+        return current.session?.header?.origin !== 'subagent';
     }
     catch {
         return false;

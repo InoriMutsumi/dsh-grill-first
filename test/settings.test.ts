@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createSettingsHandler, type BrowserPeer, type Connection, type Settings } from '../src/settings/bridge.js'
+import { createConfigurationSettings } from '../src/settings/configuration.js'
 
 describe('settings owner bridge', () => {
   it('mounts transport before its own entry becomes active and resolves settings at request time', async () => {
@@ -54,11 +55,15 @@ describe('settings owner bridge', () => {
     const call = (endpoint: string, payload: unknown, peer = owner) => handler(endpoint, payload, new AbortController().signal, peer)
     return { root, call, owner }
   }
-  it('rejects forged owner objects and remote peers before any operation', async () => {
+  it('accepts a transport owner peer distinct from browserPeer and rejects non-owner peers before any operation', async () => {
     const f = await fixture()
     try {
-      const forged = await f.call('read', {}, { principal: { kind: 'owner' } })
-      expect(forged).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
+      // Since DSH 0.2.2-rc.2 the browser request carries its own admitted Peer,
+      // not connection.browserPeer. An owner principal is what authorizes the page.
+      const admittedOwner = await f.call('read', {}, { principal: { kind: 'owner' } })
+      expect(admittedOwner).toMatchObject({ ok: true })
+      const anonymous = await f.call('read', {}, { principal: { kind: 'anonymous' } })
+      expect(anonymous).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
       const remote = await f.call('save', { revision: 1, patch: { enabled: false } }, { principal: { kind: 'remote' } })
       expect(remote).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
     } finally { await rm(f.root, { recursive: true, force: true }) }
@@ -71,6 +76,20 @@ describe('settings owner bridge', () => {
       expect(await f.call('save', { revision: 1, patch: { enabled: true } })).toMatchObject({ ok: false, error: { code: 'REVISION_CONFLICT' } })
       expect(await f.call('read', {})).toMatchObject({ ok: true, value: { config: { enabled: false }, revision: 2, workspaces: [{ id: 'registered', title: '项目' }] } })
     } finally { await rm(f.root, { recursive: true, force: true }) }
+  })
+  it('reads the resolved live config from Cordis 4 fiber.effectiveConfig', () => {
+    const entry = {
+      options: { id: 'entry:test', name: 'dsh-grill-first' },
+      fiber: { config: { enabled: false }, effectiveConfig: { enabled: true, gateMode: 'strict', maxRounds: 4 } },
+    }
+    const settings = createConfigurationSettings({
+      entries: () => [entry],
+      configuration: () => [{ entry, inherited: {}, override: {} }],
+      edit: async () => {},
+    }, 'dsh-grill-first')
+    expect(settings.describe()).toMatchObject([
+      { ns: 'entry:test', value: { enabled: true, gateMode: 'strict', maxRounds: 4 } },
+    ])
   })
   it('persists preference CRUD and prevents arbitrary paths, forged sources, and stale mutations', async () => {
     const f = await fixture()

@@ -2,6 +2,16 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.0.2（2026-12-15）
+
+适配 DSH 0.3.0-rc.2 的宿主 API 变化：
+
+- 设置页 RPC 改为校验已认证 Peer 的 `principal.kind === 'owner'`，不再要求它等于仅供进程内调用的 `connection.browserPeer`。这修复了设置页读取/保存/偏好管理恒返回 `FORBIDDEN`、界面停在「设置暂不可用」的问题。
+- 根 agent 判定改用当前的 `ctx.agents.get()` / `list()` 与 `session.header.origin !== 'subagent'`，恢复被 DSH 移除的 `agents.roots()` 之后失效的门禁。
+- `tools/pre-execute` 的 `ask` 决定改用宿主当前要求的本地化 `displayReason` 对象（`en` / `zh` / `zh-CN`）。
+- 设置读取优先使用 Cordis 当前的 `fiber.effectiveConfig`（保留旧 `fiber.config` 回退），避免新宿主上读到过期或缺失的解析后配置。
+- 声明 `engines.dsh: "^0.3.0-rc.2"`，明确本修复对应的宿主版本范围。
+
 ## 1.0.1（2026-10-30）
 
 文档修正版，代码与 1.0.0 相同。

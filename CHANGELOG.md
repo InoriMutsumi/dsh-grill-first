@@ -2,6 +2,15 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.0.3（2026-12-16）
+
+修复确认卡回答丢失与重复询问问题：
+
+- `grill_confirm` 把用户在确认卡上实际提交的 `selected` / `custom` 回答放入工具结果 `user_answer`，让回答明确出现在模型上下文与运行轨迹中。
+- 支持用户在自由输入框输入纯确认语（如「确认」「可以」「按这个开工」）直接确认；输入修改或补充意见时原样作为 `feedback` 回传，不再误报 `confirmation-not-received` 并重复展示同一张卡。
+- 用户跳过确认（空回答）时明确提示未授权开工，并提示不要反复弹同一张确认卡。
+- 门禁只在真实用户消息（`message.source.kind === 'user'`）到达时重置；`time-context`、`tool-jobs`、`skill-catalog` 等角色为 user 的系统注入消息不再让已确认的任务重新关门。
+
 ## 1.0.2（2026-12-15）
 
 适配 DSH 0.3.0-rc.2 的宿主 API 变化：

@@ -220,6 +220,31 @@ describe('grill_confirm', () => {
     expect(gates.stateOf('agent-1')).toBe('closed')
   })
 
+  it('用户点击确认并附带文字时保留回答并放行', async () => {
+    const ask = vi.fn(async () => ({ answers: [{ id: 'grill-confirm', selected: ['确认，按此开工'], custom: '优先保证兼容性' }] }))
+    const { grillConfirm, gates } = makeDeps({}, ask)
+    const result = (await grillConfirm.execute({ requirements: '目标：X' }, execCtx())) as Record<string, unknown>
+    expect(result.confirmed).toBe(true)
+    expect(result.user_answer).toEqual({ selected: ['确认，按此开工'], custom: '优先保证兼容性' })
+    expect(result.user_note).toBe('优先保证兼容性')
+    expect(gates.stateOf('agent-1')).toBe('open')
+  })
+
+  it('用户在输入框写"确认"也能确认；写修改意见则作为 feedback 回传', async () => {
+    const confirmed = makeDeps({}, async () => ({ answers: [{ id: 'grill-confirm', selected: [], custom: '确认' }] }))
+    const ok = (await confirmed.grillConfirm.execute({ requirements: '目标：X' }, execCtx())) as Record<string, unknown>
+    expect(ok.confirmed).toBe(true)
+    expect(ok.user_answer).toEqual({ selected: [], custom: '确认' })
+    expect(confirmed.gates.stateOf('agent-1')).toBe('open')
+
+    const feedback = makeDeps({}, async () => ({ answers: [{ id: 'grill-confirm', selected: [], custom: '先别改结构，只改文案' }] }))
+    const revise = (await feedback.grillConfirm.execute({ requirements: '目标：X' }, execCtx())) as Record<string, unknown>
+    expect(revise.confirmed).toBe(false)
+    expect(revise.feedback).toBe('先别改结构，只改文案')
+    expect(revise.user_answer).toEqual({ selected: [], custom: '先别改结构，只改文案' })
+    expect(feedback.gates.stateOf('agent-1')).toBe('closed')
+  })
+
   it('结构化提问抛错（子 agent 场景）：退化为兜底通道而不是崩', async () => {
     const ask = vi.fn(async () => {
       throw new Error('DELEGATED_CALLER')

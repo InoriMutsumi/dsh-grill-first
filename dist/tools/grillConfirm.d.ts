@@ -37,6 +37,11 @@ export interface GrillConfirmResult {
     needs_user_confirmation?: boolean;
     instructions?: string;
     user_note?: string;
+    /** The structured answer the user actually submitted on the confirmation card. */
+    user_answer?: {
+        selected: string[];
+        custom?: string;
+    };
     skipped?: boolean;
     reason?: string;
     error?: string;

@@ -256,9 +256,15 @@ export function registerGate(ctx: GrillContext, gates: GateRegistry, options: Ga
   })
 
   // 新用户消息到达 → 该 agent 的任务门禁重置为 closed（R1/R6 的入口）。
-  ctx.on('agent/inbox/inserted', (payload: { agent?: GrillAgent; message?: { role?: string } }) => {
+  ctx.on('agent/inbox/inserted', (payload: { agent?: GrillAgent; message?: { role?: string; source?: { kind?: string } } }) => {
     if (options.mode === 'off') return
-    if (payload?.message?.role !== 'user') return
+    const message = payload?.message
+    if (message?.role !== 'user') return
+    // DSH injects time-context, tool-jobs, skill catalogs, subagent notices and other
+    // runtime messages as role=user entries. They are not new human input and must not
+    // reset the requirement gate; otherwise a confirmed task keeps being re-asked.
+    const sourceKind = message.source?.kind
+    if (sourceKind !== undefined && sourceKind !== 'user') return
     const agentId = payload?.agent?.id ?? ''
     if (agentId === '' || !isRootAgent(ctx, agentId)) return
     const text = extractMessageText(payload)

@@ -30,6 +30,16 @@ const OUTPUT_SCHEMA = {
         feedback: { type: 'string', description: '用户选择"要改"时的修改意见' },
         needs_user_confirmation: { type: 'boolean' },
         instructions: { type: 'string' },
+        user_note: { type: 'string', description: '用户在确认卡上附带的文字回答或修改意见' },
+        user_answer: {
+            type: 'object',
+            description: '用户在确认卡上实际提交的选项与文字回答，便于在运行轨迹中核对',
+            properties: {
+                selected: { type: 'array', items: { type: 'string' } },
+                custom: { type: 'string' },
+            },
+            additionalProperties: false,
+        },
         skipped: { type: 'boolean' },
         reason: { type: 'string' },
         error: { type: 'string' },
@@ -63,6 +73,28 @@ function cardTitle(text) {
 /** 卡片正文：完整清单（超长已在入口拒绝）+ 使用提示。 */
 function cardDetail(requirements) {
     return `${requirements}\n\n---\n\n${CARD_DETAIL_HINT}`;
+}
+/** 去掉空白、标点和大小写差异，用于识别用户在自由输入框里写的纯确认语。 */
+function normalizeConfirmationText(text) {
+    return text
+        .replace(/[\s，,。.!！?？、；;：:'"“”‘’()（）~～]/g, '')
+        .toLowerCase();
+}
+/**
+ * Whether a free-text answer is only a confirmation phrase (not a modification request).
+ * Keep this strict: “确认，但只改一个文件” must stay feedback so the Agent revises the list.
+ */
+function isConfirmationText(text) {
+    const normalized = normalizeConfirmationText(text);
+    if (normalized === '')
+        return false;
+    if (normalized.length > 40)
+        return false;
+    const english = /^(?:ok|okay|yes|y|confirm|confirmed|proceed|goahead|doit|skip)$/;
+    if (english.test(normalized))
+        return true;
+    return /^(?:确认|确定|同意|可以|好的?|行|没问题)(?:一下)?(?:按此开工|按这个做|按这个执行|开始|开工)?(?:吧|啊|呀|呢|谢谢|thanks?)?$/.test(normalized)
+        || /^(?:按此开工|按这个做|按这个执行|就这么做|就这样|开始|开始吧|直接做|跳过提问|不用问)$/.test(normalized);
 }
 /**
  * 创建 `grill_confirm` 工具定义。
@@ -206,13 +238,47 @@ export function createGrillConfirmTool(deps) {
             const custom = typeof item?.custom === 'string' ? item.custom.trim() : '';
             if (exec?.signal?.aborted)
                 return { confirmed: false, reason: 'confirmation-cancelled' };
+            const userAnswer = { selected: [...selected], ...(custom === '' ? {} : { custom }) };
             const userConfirmed = answer?.answers?.length === 1 && selected.length === 1 && selected[0] === '确认，按此开工';
             if (userConfirmed) {
                 const result = await accept('structured-question');
-                return custom === '' ? result : { ...result, user_note: custom };
+                return { ...result, user_answer: userAnswer, ...(custom === '' ? {} : { user_note: custom }) };
+            }
+            // Some users type their answer into the free-text field instead of clicking an option.
+            // A pure confirmation phrase confirms; any other text is preserved as revision feedback
+            // instead of being dropped as “confirmation-not-received” and re-asking identically.
+            if (selected.length === 0 && custom !== '' && isConfirmationText(custom)) {
+                const result = await accept('custom-confirmation-text');
+                return { ...result, user_answer: userAnswer, user_note: custom };
             }
             if (selected.length !== 1 || selected[0] !== '要改') {
-                return { confirmed: false, reason: 'confirmation-not-received', needs_user_confirmation: true, requirements, instructions: '未收到有效确认，请重新展示完整清单并等待明确选择。' };
+                if (selected.length === 0 && custom !== '') {
+                    const rounds = deps.sessions.get(agentId)?.rounds ?? 0;
+                    const maxRounds = config.maxRounds;
+                    const roundsLeft = Math.max(0, maxRounds - rounds);
+                    return {
+                        confirmed: false,
+                        requirements,
+                        feedback: custom,
+                        user_answer: userAnswer,
+                        rounds_used: rounds,
+                        rounds_left: roundsLeft,
+                        instructions: '用户没有点击确认选项，而是输入了文字回答。请把它当作对需求清单的修改或补充意见，修订后再次调用 grill_confirm 请用户确认；不要原样重复同一张确认卡。',
+                        ...(roundsLeft === 0
+                            ? { instructions: `已达追问轮数上限（${maxRounds} 轮）：按修改意见修订清单并标出假设，再调用 grill_confirm；确认前不得开工。` }
+                            : {}),
+                    };
+                }
+                return {
+                    confirmed: false,
+                    reason: 'confirmation-not-received',
+                    needs_user_confirmation: true,
+                    requirements,
+                    user_answer: userAnswer,
+                    instructions: selected.length === 0 && custom === ''
+                        ? '用户跳过了确认，未授权开工。不要反复弹出同一张确认卡；请告知用户尚未确认，等待其明确指示。'
+                        : '未收到有效确认，请重新展示完整清单并等待明确选择。',
+                };
             }
             const rounds = deps.sessions.get(agentId)?.rounds ?? 0;
             const maxRounds = config.maxRounds;
@@ -223,6 +289,7 @@ export function createGrillConfirmTool(deps) {
                 feedback: custom !== ''
                     ? custom
                     : '用户选择了"要改"，但没有写明改哪里：请追问具体修改点，修订需求清单后再次调用 grill_confirm。',
+                user_answer: userAnswer,
                 rounds_used: rounds,
                 rounds_left: roundsLeft,
                 ...(roundsLeft === 0

@@ -225,7 +225,14 @@ export function registerGate(ctx, gates, options) {
     ctx.on('agent/inbox/inserted', (payload) => {
         if (options.mode === 'off')
             return;
-        if (payload?.message?.role !== 'user')
+        const message = payload?.message;
+        if (message?.role !== 'user')
+            return;
+        // DSH injects time-context, tool-jobs, skill catalogs, subagent notices and other
+        // runtime messages as role=user entries. They are not new human input and must not
+        // reset the requirement gate; otherwise a confirmed task keeps being re-asked.
+        const sourceKind = message.source?.kind;
+        if (sourceKind !== undefined && sourceKind !== 'user')
             return;
         const agentId = payload?.agent?.id ?? '';
         if (agentId === '' || !isRootAgent(ctx, agentId))

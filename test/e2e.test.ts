@@ -112,10 +112,10 @@ function createHost(options: { roots?: string[]; config?: Record<string, unknown
       }
       return run(0)
     },
-    /** 模拟新用户消息到达；text 决定插件判定"新任务"还是"追问"。 */
-    inbox(agentId = 'root-1', role = 'user', text = '') {
+    /** 模拟新消息到达；sourceKind 区分真实用户输入与系统注入消息。 */
+    inbox(agentId = 'root-1', role = 'user', text = '', sourceKind = role === 'user' ? 'user' : 'assistant') {
       for (const handler of listeners.get('agent/inbox/inserted') ?? []) {
-        handler({ agent: { id: agentId }, message: { role, text } } as never)
+        handler({ agent: { id: agentId }, message: { role, text, source: { kind: sourceKind } } } as never)
       }
     },
     /** 调用插件注册的工具。 */
@@ -458,6 +458,62 @@ describe('0.1.4 新增：用户追问不该把门禁关回去', () => {
     await host.callTool('grill_confirm', { requirements: REQUIREMENTS, confirmed: true })
     host.inbox('root-1', 'assistant', '帮我把 README 改一下')
     expect((await host.preExecute('write')).kind).toBe('allow')
+  })
+
+  it('time-context、tool-jobs 等系统注入的 user 消息不重新关门禁', async () => {
+    const host = createHost({ config: { gateMode: 'strict' }, ask: async () => CONFIRM_ANSWER })
+    await host.callTool('grill_confirm', { requirements: REQUIREMENTS, confirmed: true })
+    expect((await host.preExecute('write')).kind).toBe('allow')
+
+    host.inbox('root-1', 'user', '<system-reminder>Time sampled while preparing step 27</system-reminder>', 'time-context')
+    expect((await host.preExecute('write')).kind).toBe('allow')
+    host.inbox('root-1', 'user', 'background job bash-2 finished', 'tool-jobs')
+    expect((await host.preExecute('write')).kind).toBe('allow')
+    host.inbox('root-1', 'user', 'skill catalog updated', 'skill-catalog')
+    expect((await host.preExecute('write')).kind).toBe('allow')
+
+    host.inbox('root-1', 'user', '帮我把 README 改一下', 'user')
+    expect((await host.preExecute('write')).kind).toBe('deny')
+  })
+})
+
+describe('grill_confirm 确认卡回答回传', () => {
+  it('点击确认时把用户的实际回答带入工具结果', async () => {
+    const host = createHost({
+      config: { gateMode: 'strict', memoryEnabled: false },
+      ask: async () => ({ answers: [{ id: 'grill-confirm', selected: ['确认，按此开工'], custom: '注意保留备份' }] }),
+    })
+    host.inbox('root-1', 'user', '帮我改一下 README')
+    const result = (await host.callTool('grill_confirm', { requirements: REQUIREMENTS })) as Record<string, unknown>
+    expect(result.confirmed).toBe(true)
+    expect(result.user_answer).toEqual({ selected: ['确认，按此开工'], custom: '注意保留备份' })
+    expect(result.user_note).toBe('注意保留备份')
+  })
+
+  it('用户在自由输入框写纯确认语时也应确认放行，而不是要求重新选择', async () => {
+    const host = createHost({
+      config: { gateMode: 'strict', memoryEnabled: false },
+      ask: async () => ({ answers: [{ id: 'grill-confirm', selected: [], custom: '确认，按此开工' }] }),
+    })
+    host.inbox('root-1', 'user', '帮我改一下 README')
+    const result = (await host.callTool('grill_confirm', { requirements: REQUIREMENTS })) as Record<string, unknown>
+    expect(result.confirmed).toBe(true)
+    expect(result.user_answer).toEqual({ selected: [], custom: '确认，按此开工' })
+    expect(result.user_note).toBe('确认，按此开工')
+    expect((await host.preExecute('write')).kind).toBe('allow')
+  })
+
+  it('用户输入修改意见时原样回传 feedback，不丢弃回答也不重复同一张卡', async () => {
+    const host = createHost({
+      config: { gateMode: 'strict', memoryEnabled: false },
+      ask: async () => ({ answers: [{ id: 'grill-confirm', selected: [], custom: '确认，但范围只改一个文件' }] }),
+    })
+    const result = (await host.callTool('grill_confirm', { requirements: REQUIREMENTS })) as Record<string, unknown>
+    expect(result.confirmed).toBe(false)
+    expect(result.feedback).toBe('确认，但范围只改一个文件')
+    expect(result.user_answer).toEqual({ selected: [], custom: '确认，但范围只改一个文件' })
+    expect(result.reason).not.toBe('confirmation-not-received')
+    expect((await host.preExecute('write')).kind).toBe('deny')
   })
 })
 

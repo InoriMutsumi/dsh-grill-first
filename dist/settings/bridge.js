@@ -67,11 +67,14 @@ export function validateMutation(value) {
         invalid('enabled 必须是布尔值');
     return { action, text: body, tags, enabled: data.enabled, source: 'user', revision };
 }
-export function createSettingsHandler(connection, settings, workspaces, options) {
+export function createSettingsHandler(_connection, settings, workspaces, options) {
     return async (endpoint, payload, signal, peer) => {
         try {
-            // Check actual transport identity, never a client-provided flag or ambient missing agent.
-            if (!peer || peer !== connection.browserPeer || peer.principal?.kind !== 'owner') {
+            // The channel is mounted on Connection's authenticated RPC route, so the transport
+            // supplies the admitted Peer. Require an owner principal instead of comparing with
+            // the trusted in-process browserPeer: since DSH 0.2.2-rc.2, browser requests carry
+            // their own admitted Peer (a different object) with the same owner principal.
+            if (!peer || peer.principal?.kind !== 'owner') {
                 return { ok: false, error: { code: 'FORBIDDEN', message: '仅宿主所有者的浏览器可以管理需求澄清设置', details: {} } };
             }
             if (signal.aborted || peer.signal?.aborted)

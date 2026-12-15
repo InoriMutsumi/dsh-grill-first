@@ -9,8 +9,8 @@
 export interface GrillSessionHeader {
   /** 会话工作区（项目层记忆的落点）。 */
   cwd?: string
-  /** `subagent` 表示这是派生出来的子会话。 */
-  origin?: 'subagent'
+  /** `subagent` 表示这是派生出来的子会话；普通会话不含该值。 */
+  origin?: 'subagent' | 'side' | 'rewind'
   delegationDepth?: number
 }
 
@@ -33,11 +33,17 @@ export interface ToolRunContext {
   readonly signal?: AbortSignal
 }
 
+/** 宿主按界面语言选择的展示文案（`en` 必填，其余 locale 可选）。 */
+export interface LocalizedText {
+  readonly en: string
+  readonly [locale: string]: string
+}
+
 /** `tools/pre-execute` 的返回值联合。 */
 export interface PreToolDecision {
   kind: 'allow' | 'deny' | 'cancel' | 'ask'
   reason?: string
-  displayReason?: string
+  displayReason?: LocalizedText
 }
 
 /** 工具输出定义：schema 描述返回值形状，render 决定回灌给模型的文本块。 */
@@ -117,8 +123,11 @@ export interface UserQuestionsService {
 
 /** `ctx.agents` 服务（用于区分"能跟人对话的根 agent"与子 agent）。 */
 export interface AgentsService {
-  roots(): GrillAgent[]
-  list(): GrillAgent[]
+  /** 当前宿主提供的存活实例查询。 */
+  get?(id: string): GrillAgent | undefined
+  list?(): GrillAgent[]
+  /** 旧版宿主（DSH < 0.2.1-rc.3）的根实例查询，仅作兼容回退。 */
+  roots?(): GrillAgent[]
 }
 
 /** 宿主 logger 的最小面。 */

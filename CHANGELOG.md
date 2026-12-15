@@ -2,6 +2,25 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 1.0.3（2026-12-16）
+
+修复确认卡回答丢失与重复询问问题：
+
+- `grill_confirm` 把用户在确认卡上实际提交的 `selected` / `custom` 回答放入工具结果 `user_answer`，让回答明确出现在模型上下文与运行轨迹中。
+- 支持用户在自由输入框输入纯确认语（如「确认」「可以」「按这个开工」）直接确认；输入修改或补充意见时原样作为 `feedback` 回传，不再误报 `confirmation-not-received` 并重复展示同一张卡。
+- 用户跳过确认（空回答）时明确提示未授权开工，并提示不要反复弹同一张确认卡。
+- 门禁只在真实用户消息（`message.source.kind === 'user'`）到达时重置；`time-context`、`tool-jobs`、`skill-catalog` 等角色为 user 的系统注入消息不再让已确认的任务重新关门。
+
+## 1.0.2（2026-12-15）
+
+适配 DSH 0.3.0-rc.2 的宿主 API 变化：
+
+- 设置页 RPC 改为校验已认证 Peer 的 `principal.kind === 'owner'`，不再要求它等于仅供进程内调用的 `connection.browserPeer`。这修复了设置页读取/保存/偏好管理恒返回 `FORBIDDEN`、界面停在「设置暂不可用」的问题。
+- 根 agent 判定改用当前的 `ctx.agents.get()` / `list()` 与 `session.header.origin !== 'subagent'`，恢复被 DSH 移除的 `agents.roots()` 之后失效的门禁。
+- `tools/pre-execute` 的 `ask` 决定改用宿主当前要求的本地化 `displayReason` 对象（`en` / `zh` / `zh-CN`）。
+- 设置读取优先使用 Cordis 当前的 `fiber.effectiveConfig`（保留旧 `fiber.config` 回退），避免新宿主上读到过期或缺失的解析后配置。
+- 声明 `engines.dsh: "^0.3.0-rc.2"`，明确本修复对应的宿主版本范围。
+
 ## 1.0.1（2026-10-30）
 
 文档修正版，代码与 1.0.0 相同。
